@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/Autumn-27/artex/db"
+	"github.com/Autumn-27/artex/traffic"
 	actool "github.com/Autumn-27/norma/tool"
 )
 
@@ -174,5 +175,58 @@ func TestVerificationColumnsExistWithHonestDefaults(t *testing.T) {
 	status, poe, note, _ := storedVerification(t, s, f.FindingID)
 	if status != db.VerificationUnverified || poe != 0 || note != "" {
 		t.Fatalf("new row: status=%s poe=%d note=%q", status, poe, note)
+	}
+}
+
+// withReproGate points the server's reproduction gate at a canned replay so the
+// end-to-end path (update_finding_report -> assessFindingVerification ->
+// reproduceQuotes -> SetFindingVerification) runs without a live target.
+func withReproGate(s *Server, mode reproMode, replay func(context.Context, traffic.ReplayRequest) (traffic.ReplayResult, error)) {
+	s.reproModeOverride = &mode
+	s.verifyReplay = replay
+}
+
+func TestReproductionGateVerifiesWhenQuoteReproduced(t *testing.T) {
+	s, f, _ := verificationFixture(t, "proof")
+	// The fresh live response still contains the evidence quote.
+	withReproGate(s, reproAll, replayOK("HTTP/1.1 200 OK user admin:  x7 end of dump"))
+	msg, isErr := updateReport(t, s, f.NodeID, `,"poe_level":3,"evidence_quotes":["user admin:  x7"]`)
+	if isErr || !strings.Contains(msg, "verification: verified (POE L3)") {
+		t.Fatalf("unexpected result: err=%v %q", isErr, msg)
+	}
+	if status, _, _, _ := storedVerification(t, s, f.FindingID); status != db.VerificationVerified {
+		t.Fatalf("stored status=%s, want verified", status)
+	}
+}
+
+func TestReproductionGateBlocksWhenQuoteNotReproduced(t *testing.T) {
+	s, f, _ := verificationFixture(t, "proof")
+	// The capture still matches (static check passes), but the live re-run no
+	// longer shows the behavior: the gate must withhold "verified".
+	withReproGate(s, reproAll, replayOK("HTTP/1.1 403 Forbidden access denied"))
+	msg, isErr := updateReport(t, s, f.NodeID, `,"poe_level":3,"evidence_quotes":["user admin:  x7"]`)
+	if isErr || !strings.Contains(msg, "verification: unverified") {
+		t.Fatalf("unexpected result: err=%v %q", isErr, msg)
+	}
+	status, _, note, _ := storedVerification(t, s, f.FindingID)
+	if status != db.VerificationUnverified || !strings.HasPrefix(note, "quote not reproduced in live response") {
+		t.Fatalf("stored status=%s note=%q, want unverified live-repro miss", status, note)
+	}
+}
+
+func TestReproductionGateOffKeepsStaticVerdict(t *testing.T) {
+	s, f, _ := verificationFixture(t, "proof")
+	// Gate explicitly off: no replay happens even though one is wired.
+	called := false
+	withReproGate(s, reproOff, func(context.Context, traffic.ReplayRequest) (traffic.ReplayResult, error) {
+		called = true
+		return traffic.ReplayResult{}, nil
+	})
+	msg, _ := updateReport(t, s, f.NodeID, `,"poe_level":3,"evidence_quotes":["user admin:  x7"]`)
+	if !strings.Contains(msg, "verification: verified (POE L3)") {
+		t.Fatalf("static verdict should stand with gate off: %q", msg)
+	}
+	if called {
+		t.Fatal("replay must not run when the gate is off")
 	}
 }

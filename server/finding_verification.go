@@ -193,6 +193,13 @@ func (s *Server) assessFindingVerification(ctx context.Context, findingID int64,
 		}
 		return db.VerificationUnverified, "quote not found in bound evidence: " + shortQuote(q)
 	}
+	// The static receipt check passed: the quotes appear in a body captured at
+	// discovery time. The reproduction gate (off by default) additionally
+	// re-sends a bound proof request live and requires the same quotes in the
+	// fresh response, so "verified" cannot rest on a single stale capture.
+	if mode := s.reproductionMode(); mode != reproOff {
+		return reproduceQuotes(ctx, s.replayForVerify, s.evidenceStore(), proofs, checked, mode)
+	}
 	return db.VerificationVerified, ""
 }
 

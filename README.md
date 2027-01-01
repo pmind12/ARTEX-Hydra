@@ -235,6 +235,13 @@ worker remains confined to the intent it claimed.
   `verified` only when a bound proof/response and verbatim evidence quotes support it. Gzip/deflate
   bodies are decoded before the quote check. The findings table supports bulk status updates, and
   the report and export show each finding's proof strength next to its status.
+- **Live-reproduction gate** (`ARTEX_VERIFY_REQUIRE_REPRODUCTION`, off by default): beyond the
+  static receipt check above, require that a bound proof request be re-sent *live* through the
+  recording proxy and that the evidence quotes appear in the **fresh** response before a finding
+  can reach `verified`, so the stamp cannot rest on a single stale capture. The replay goes through
+  the same proxy as every agent request, inheriting the scope/target gate and noise governor, and
+  fails closed (unreachable or refused ⇒ `not_assessed`, never a false `verified`). `safe` re-runs
+  only idempotent methods; `all` re-runs any bound proof request.
 - **Traffic replay**: open a captured exchange and replay the recorded request (method, URL,
   headers and stored body) from the traffic detail; replay stays disabled while only the body
   preview is loaded.

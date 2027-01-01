@@ -76,6 +76,13 @@ type Server struct {
 	modelDialContext    func(ctx context.Context, network, addr string) (net.Conn, error)
 	modelRootCAs        *x509.CertPool
 
+	// Test-only seams for the finding reproduction gate (see finding_verification.go).
+	// Both remain nil in production: the gate reads ARTEX_VERIFY_REQUIRE_REPRODUCTION
+	// and replays through s.m.Traffic().Replay. Tests override the mode and inject a
+	// canned replay so the gate's matching logic runs without a live target.
+	verifyReplay      func(context.Context, traffic.ReplayRequest) (traffic.ReplayResult, error)
+	reproModeOverride *reproMode
+
 	loginLimit     *loginLimiter  // per-IP attempt limit on POST /api/auth/login
 	pwdLimit       *loginLimiter  // attempt limit on POST /api/auth/change-password (IP + session token)
 	trustedProxies []netip.Prefix // ARTEX_TRUSTED_PROXIES; see clientIP
