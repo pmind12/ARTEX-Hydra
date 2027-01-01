@@ -88,20 +88,22 @@ func (d *DB) InsertLoot(in LootInput) (Loot, error) {
 	if err != nil {
 		return Loot{}, err
 	}
+	fp := lootFingerprint(in.Kind + "\x00" + in.SecretValue)
 	var l Loot
 	err = d.QueryRow(`
-		INSERT INTO loot (kind, label, username, secret_value, location, source, note, task_id, finding_id, asset_id)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-		ON CONFLICT (kind, label, location, username) DO UPDATE
-		SET secret_value = EXCLUDED.secret_value,
-		    source       = EXCLUDED.source,
+		INSERT INTO loot (kind, label, username, secret_value, location, source, note, task_id, finding_id, asset_id, value_fingerprint)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+		ON CONFLICT (value_fingerprint) WHERE value_fingerprint <> '' DO UPDATE
+		SET label        = CASE WHEN EXCLUDED.label = '' THEN loot.label ELSE EXCLUDED.label END,
+		    username     = CASE WHEN EXCLUDED.username = '' THEN loot.username ELSE EXCLUDED.username END,
+		    location     = CASE WHEN EXCLUDED.location = '' THEN loot.location ELSE EXCLUDED.location END,
 		    note         = CASE WHEN EXCLUDED.note = '' THEN loot.note ELSE EXCLUDED.note END,
-		    task_id      = COALESCE(EXCLUDED.task_id, loot.task_id),
-		    finding_id   = COALESCE(EXCLUDED.finding_id, loot.finding_id),
-		    asset_id     = COALESCE(EXCLUDED.asset_id, loot.asset_id),
+		    task_id      = COALESCE(loot.task_id, EXCLUDED.task_id),
+		    finding_id   = COALESCE(loot.finding_id, EXCLUDED.finding_id),
+		    asset_id     = COALESCE(loot.asset_id, EXCLUDED.asset_id),
 		    updated_at   = now()
 		RETURNING id, kind, label, username, secret_value, location, source, note, task_id, finding_id, asset_id, created_at, updated_at`,
-		in.Kind, in.Label, in.Username, sealed, in.Location, in.Source, in.Note, in.TaskID, in.FindingID, in.AssetID).
+		in.Kind, in.Label, in.Username, sealed, in.Location, in.Source, in.Note, in.TaskID, in.FindingID, in.AssetID, fp).
 		Scan(&l.ID, &l.Kind, &l.Label, &l.Username, &l.SecretValue, &l.Location, &l.Source, &l.Note, &l.TaskID, &l.FindingID, &l.AssetID, &l.CreatedAt, &l.UpdatedAt)
 	l.SecretValue = in.SecretValue
 	return l, err

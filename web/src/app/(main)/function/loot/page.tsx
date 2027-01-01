@@ -58,6 +58,8 @@ export default function LootPage() {
   const [location, setLocation] = React.useState("");
   const [note, setNote] = React.useState("");
   const [adding, setAdding] = React.useState(false);
+  const [scanning, setScanning] = React.useState(false);
+  const [scanResult, setScanResult] = React.useState("");
 
   const load = React.useCallback(() => {
     api
@@ -118,6 +120,20 @@ export default function LootPage() {
     }
   }
 
+  async function backfill() {
+    setScanning(true);
+    setScanResult("");
+    try {
+      const r = await api.backfillLoot();
+      setScanResult(t("Scanned {0} findings, {1} secrets in the chest.").replace("{0}", String(r.findings_scanned)).replace("{1}", String(r.loot_items)));
+      load();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setScanning(false);
+    }
+  }
+
   async function remove(id: number) {
     try {
       await api.deleteLoot(id);
@@ -142,7 +158,7 @@ export default function LootPage() {
         <CardContent className="flex flex-col gap-4">
           {error ? <p className="text-destructive text-sm">{error}</p> : null}
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <label className="text-muted-foreground text-sm">{t("Filter")}</label>
             <select className={selectClass} value={filter} onChange={(e) => setFilter(e.target.value)}>
               <option value="">{t("All kinds")}</option>
@@ -152,7 +168,11 @@ export default function LootPage() {
                 </option>
               ))}
             </select>
+            <Button className="ml-auto" size="sm" variant="outline" disabled={scanning} onClick={backfill}>
+              {scanning ? t("Scanning…") : t("Scan existing findings")}
+            </Button>
           </div>
+          {scanResult ? <p className="text-muted-foreground text-sm">{scanResult}</p> : null}
 
           {items === null ? (
             <Skeleton className="h-24 w-full" />

@@ -138,6 +138,28 @@ func TrafficTraceKey() []byte {
 	return nil
 }
 
+// lootFingerprintDomain separates the loot dedup-fingerprint key from the secret
+// key it is derived from.
+const lootFingerprintDomain = "artex-loot-fingerprint"
+
+var lootFingerprintKey atomic.Pointer[[]byte]
+
+// lootFingerprint returns a stable, non-reversible fingerprint of a loot value,
+// used only to dedupe identical loot (secrets.go keeps the value itself
+// encrypted). It is HMAC-SHA256 under an instance sub-key when secrets are
+// initialized, and falls back to plain SHA-256 before InitSecrets has run (e.g.
+// tests with no key) so dedup still works. Never stored as or derived back to the
+// secret.
+func lootFingerprint(value string) string {
+	if k := lootFingerprintKey.Load(); k != nil {
+		m := hmac.New(sha256.New, *k)
+		m.Write([]byte(value))
+		return hex.EncodeToString(m.Sum(nil))
+	}
+	sum := sha256.Sum256([]byte(value))
+	return hex.EncodeToString(sum[:])
+}
+
 func deriveSubKey(key []byte, domain string) []byte {
 	m := hmac.New(sha256.New, key)
 	m.Write([]byte(domain))
@@ -305,6 +327,8 @@ func (d *DB) InitSecrets(keyDir string) error {
 		activeSecretBox.Store(box)
 		sub := deriveSubKey(key, trafficTraceDomain)
 		trafficTraceKey.Store(&sub)
+		subLoot := deriveSubKey(key, lootFingerprintDomain)
+		lootFingerprintKey.Store(&subLoot)
 		return nil
 	})
 }

@@ -1438,6 +1438,9 @@ CREATE TABLE IF NOT EXISTS loot (
 CREATE INDEX IF NOT EXISTS idx_loot_kind ON loot(kind);
 CREATE INDEX IF NOT EXISTS idx_loot_task ON loot(task_id);
 CREATE INDEX IF NOT EXISTS idx_loot_created ON loot(created_at DESC);
+-- value_fingerprint column + its unique index are added by migration
+-- 0011_loot_fingerprint.sql (schema.sql runs before migrations, so the column
+-- cannot be referenced here on an existing database).
 
 ALTER TABLE task_intercept_rules ADD COLUMN IF NOT EXISTS action TEXT NOT NULL DEFAULT 'block';
 DROP TRIGGER IF EXISTS trg_task_intercept_rules_upd ON task_intercept_rules;

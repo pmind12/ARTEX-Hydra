@@ -34,18 +34,29 @@ func TestInsertLootRoundTripAndUpsert(t *testing.T) {
 		t.Fatalf("value did not round-trip: got %q", got.SecretValue)
 	}
 
-	// Same (kind,label,location,username) updates in place, no duplicate row.
-	in2 := in
-	in2.SecretValue = "AKIA-rotated-456"
-	l2, err := d.InsertLoot(in2)
+	// Dedup is by value: the SAME value re-inserted collapses to the same row
+	// (and refreshes metadata), even from a different label/location.
+	same := in
+	same.Label = "DifferentLabel"
+	same.Note = "re-found"
+	l2, err := d.InsertLoot(same)
 	if err != nil {
-		t.Fatalf("InsertLoot upsert: %v", err)
+		t.Fatalf("InsertLoot same value: %v", err)
 	}
 	if l2.ID != l.ID {
-		t.Fatalf("upsert created a new row: %d vs %d", l2.ID, l.ID)
+		t.Fatalf("same value should dedup to one row: %d vs %d", l2.ID, l.ID)
 	}
-	if got, _ := d.GetLoot(l.ID); got.SecretValue != "AKIA-rotated-456" {
-		t.Fatalf("upsert did not update the value: %q", got.SecretValue)
+
+	// A DIFFERENT value is a new row (e.g. a rotated secret — we keep both).
+	diff := in
+	diff.SecretValue = "AKIA-rotated-456"
+	l3, err := d.InsertLoot(diff)
+	if err != nil {
+		t.Fatalf("InsertLoot different value: %v", err)
+	}
+	defer d.DeleteLoot(l3.ID)
+	if l3.ID == l.ID {
+		t.Fatalf("a different value must not collapse onto the existing row")
 	}
 }
 

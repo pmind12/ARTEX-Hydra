@@ -332,6 +332,7 @@ export const api = {
   addLoot: (input: LootInput) => post<Loot>("/loot", input),
   revealLoot: (id: number) => get<{ id: number; value: string }>(`/loot/${id}/reveal`).then((r) => r.value),
   deleteLoot: (id: number) => del(`/loot/${id}`),
+  backfillLoot: () => post<{ findings_scanned: number; loot_items: number }>("/loot/backfill", {}),
   renameTaskCategory: (id: number, name: string) => patch<TaskCategory>(`/task-categories/${id}`, { name }),
   deleteTaskCategory: (id: number) => del<{ deleted: number }>(`/task-categories/${id}`),
   updateTaskCategory: (taskId: string, categoryId?: number) =>

@@ -800,6 +800,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/loot", s.listLoot)
 	mux.HandleFunc("POST /api/loot", s.addLoot)
 	mux.HandleFunc("GET /api/loot/{id}/reveal", s.revealLoot)
+	mux.HandleFunc("POST /api/loot/backfill", s.backfillLoot)
 	mux.HandleFunc("DELETE /api/loot/{id}", s.deleteLoot)
 	mux.HandleFunc("POST /api/tasks/{id}/archive", s.queueTaskArchive)
 	mux.HandleFunc("POST /api/tasks/archive/batch", s.queueTaskArchivesBatch)
