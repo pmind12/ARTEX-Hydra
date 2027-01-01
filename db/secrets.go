@@ -81,6 +81,7 @@ var (
 	colLLMProxy    = secretColumn{"llm_profiles", "proxy", false, ""} // may carry user:pass
 	colMCPEnv      = secretColumn{"mcp_servers", "env", true, ""}
 	colCredPass    = secretColumn{"task_credentials", "password", false, ""}
+	colLoot        = secretColumn{"loot", "secret_value", false, ""}
 	colNotifConfig = secretColumn{"notification_channels", "config", true, ""}
 	colToolExec    = secretColumn{"tools", "exec", true, ""} // system=false rows: headers, proxy, body, code, command
 	// Evidence head blocks carry the captured Cookie and Authorization headers.
@@ -90,7 +91,7 @@ var (
 	// Capture-proxy rewrite rules: an action may carry a token, a matcher a header value.
 	colRewriteMatchers = secretColumn{"traffic_rewrite_rules", "matchers", true, ""}
 	colRewriteActions  = secretColumn{"traffic_rewrite_rules", "actions", true, ""}
-	secretColumns      = append([]secretColumn{colLLMKey, colLLMProxy, colMCPEnv, colCredPass, colNotifConfig, colToolExec, colEvReqHead, colEvRespHead, colRewriteMatchers, colRewriteActions}, secretSettingColumns()...)
+	secretColumns      = append([]secretColumn{colLLMKey, colLLMProxy, colMCPEnv, colCredPass, colLoot, colNotifConfig, colToolExec, colEvReqHead, colEvRespHead, colRewriteMatchers, colRewriteActions}, secretSettingColumns()...)
 )
 
 // secretSettingKeys are the settings stored encrypted, AAD "settings.<key>".
@@ -135,6 +136,28 @@ func TrafficTraceKey() []byte {
 		return *k
 	}
 	return nil
+}
+
+// lootFingerprintDomain separates the loot dedup-fingerprint key from the secret
+// key it is derived from.
+const lootFingerprintDomain = "artex-loot-fingerprint"
+
+var lootFingerprintKey atomic.Pointer[[]byte]
+
+// lootFingerprint returns a stable, non-reversible fingerprint of a loot value,
+// used only to dedupe identical loot (secrets.go keeps the value itself
+// encrypted). It is HMAC-SHA256 under an instance sub-key when secrets are
+// initialized, and falls back to plain SHA-256 before InitSecrets has run (e.g.
+// tests with no key) so dedup still works. Never stored as or derived back to the
+// secret.
+func lootFingerprint(value string) string {
+	if k := lootFingerprintKey.Load(); k != nil {
+		m := hmac.New(sha256.New, *k)
+		m.Write([]byte(value))
+		return hex.EncodeToString(m.Sum(nil))
+	}
+	sum := sha256.Sum256([]byte(value))
+	return hex.EncodeToString(sum[:])
 }
 
 func deriveSubKey(key []byte, domain string) []byte {
@@ -304,6 +327,8 @@ func (d *DB) InitSecrets(keyDir string) error {
 		activeSecretBox.Store(box)
 		sub := deriveSubKey(key, trafficTraceDomain)
 		trafficTraceKey.Store(&sub)
+		subLoot := deriveSubKey(key, lootFingerprintDomain)
+		lootFingerprintKey.Store(&subLoot)
 		return nil
 	})
 }

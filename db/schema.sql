@@ -1417,6 +1417,31 @@ CREATE TABLE IF NOT EXISTS task_credentials (
     UNIQUE (task_id, domain, username)
 );
 
+-- Loot store ("treasure chest"): global, cross-run harvested secrets. See
+-- migrations/0010_loot.sql for the full description. Value encrypted at rest.
+CREATE TABLE IF NOT EXISTS loot (
+    id           BIGSERIAL PRIMARY KEY,
+    kind         TEXT NOT NULL DEFAULT 'secret' CHECK (kind IN ('credential','api_key','token','secret','other')),
+    label        TEXT NOT NULL DEFAULT '',
+    username     TEXT NOT NULL DEFAULT '',
+    secret_value TEXT NOT NULL DEFAULT '',
+    location     TEXT NOT NULL DEFAULT '',
+    source       TEXT NOT NULL DEFAULT 'agent' CHECK (source IN ('user','agent','auto')),
+    note         TEXT NOT NULL DEFAULT '',
+    task_id      BIGINT REFERENCES tasks(id) ON DELETE SET NULL,
+    finding_id   BIGINT,
+    asset_id     BIGINT,
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE (kind, label, location, username)
+);
+CREATE INDEX IF NOT EXISTS idx_loot_kind ON loot(kind);
+CREATE INDEX IF NOT EXISTS idx_loot_task ON loot(task_id);
+CREATE INDEX IF NOT EXISTS idx_loot_created ON loot(created_at DESC);
+-- value_fingerprint column + its unique index are added by migration
+-- 0011_loot_fingerprint.sql (schema.sql runs before migrations, so the column
+-- cannot be referenced here on an existing database).
+
 ALTER TABLE task_intercept_rules ADD COLUMN IF NOT EXISTS action TEXT NOT NULL DEFAULT 'block';
 DROP TRIGGER IF EXISTS trg_task_intercept_rules_upd ON task_intercept_rules;
 CREATE TRIGGER trg_task_intercept_rules_upd BEFORE UPDATE ON task_intercept_rules

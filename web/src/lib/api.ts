@@ -19,6 +19,8 @@ import type {
   AssetInterceptRuleInput,
   TaskCredential,
   TaskCredentialInput,
+  Loot,
+  LootInput,
   Audit,
   BatchCategoryItem,
   BatchControlItem,
@@ -320,6 +322,17 @@ export const api = {
   addTaskCredential: (id: string, input: TaskCredentialInput) =>
     post<TaskCredential>(`/tasks/${id}/credentials`, input),
   deleteTaskCredential: (id: string, cid: number) => del(`/tasks/${id}/credentials/${cid}`),
+  loot: (params?: { kind?: string; taskId?: string }) => {
+    const q = new URLSearchParams();
+    if (params?.kind) q.set("kind", params.kind);
+    if (params?.taskId) q.set("task_id", params.taskId);
+    const qs = q.toString();
+    return get<{ loot: Loot[]; total: number }>(`/loot${qs ? `?${qs}` : ""}`).then((r) => arr(r.loot));
+  },
+  addLoot: (input: LootInput) => post<Loot>("/loot", input),
+  revealLoot: (id: number) => get<{ id: number; value: string }>(`/loot/${id}/reveal`).then((r) => r.value),
+  deleteLoot: (id: number) => del(`/loot/${id}`),
+  backfillLoot: () => post<{ findings_scanned: number; loot_items: number }>("/loot/backfill", {}),
   renameTaskCategory: (id: number, name: string) => patch<TaskCategory>(`/task-categories/${id}`, { name }),
   deleteTaskCategory: (id: number) => del<{ deleted: number }>(`/task-categories/${id}`),
   updateTaskCategory: (taskId: string, categoryId?: number) =>

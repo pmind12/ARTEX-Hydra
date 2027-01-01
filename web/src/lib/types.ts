@@ -1450,6 +1450,37 @@ export type TaskCredential = TaskCredentialInput & {
   updated_at: string;
 };
 
+export type LootKind = "credential" | "api_key" | "token" | "secret" | "other";
+
+export type LootInput = {
+  kind: LootKind;
+  label: string;
+  value: string;
+  username?: string;
+  location?: string;
+  note?: string;
+  task_id?: number;
+  finding_id?: number;
+};
+
+// Loot ("treasure chest") item. `value` is masked by the API unless fetched
+// through the reveal endpoint.
+export type Loot = {
+  id: number;
+  kind: LootKind;
+  label: string;
+  username: string;
+  value: string;
+  location: string;
+  source: "user" | "agent" | "auto";
+  note: string;
+  task_id: number | null;
+  finding_id: number | null;
+  asset_id: number | null;
+  created_at: string;
+  updated_at: string;
+};
+
 
 export interface AssetInterceptRule {
   id: number;

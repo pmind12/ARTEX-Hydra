@@ -796,6 +796,12 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/tasks/{id}/credentials", s.listTaskCredentials)
 	mux.HandleFunc("POST /api/tasks/{id}/credentials", s.addTaskCredential)
 	mux.HandleFunc("DELETE /api/tasks/{id}/credentials/{cid}", s.deleteTaskCredential)
+	// Loot ("treasure chest"): global, cross-run harvested secrets.
+	mux.HandleFunc("GET /api/loot", s.listLoot)
+	mux.HandleFunc("POST /api/loot", s.addLoot)
+	mux.HandleFunc("GET /api/loot/{id}/reveal", s.revealLoot)
+	mux.HandleFunc("POST /api/loot/backfill", s.backfillLoot)
+	mux.HandleFunc("DELETE /api/loot/{id}", s.deleteLoot)
 	mux.HandleFunc("POST /api/tasks/{id}/archive", s.queueTaskArchive)
 	mux.HandleFunc("POST /api/tasks/archive/batch", s.queueTaskArchivesBatch)
 	mux.HandleFunc("POST /api/task-archives/{id}/restore", s.queueTaskArchiveRestore)
