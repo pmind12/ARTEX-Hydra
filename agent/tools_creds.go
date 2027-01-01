@@ -60,6 +60,60 @@ func (t *ToolSet) saveTaskCredential() actool.CoreTool {
 		})
 }
 
+// saveLoot records a harvested secret (credential, API key, token, or other
+// secret) into the global loot store ("treasure chest"). Unlike
+// save_task_credential this is not limited to login accounts and is collected
+// across the whole engagement, each item tied back to where it was found. The
+// value is stored encrypted at rest and masked by the UI.
+func (t *ToolSet) saveLoot() actool.CoreTool {
+	return writeTool(
+		"save_loot",
+		"Record a secret you harvested from the target into the loot store (\"treasure chest\"): a credential, API key, token, or any other secret (DB string, private key, session token…). Call this the moment you extract or recover one, so it is not lost when context rolls over. The same (kind, label, location, username) is updated in place, not duplicated.\n"+
+			"Returns: {id, kind, label}.",
+		obj(map[string]any{
+			"kind":       str("one of: credential | api_key | token | secret | other"),
+			"label":      str("short name for this item, e.g. 'AWS access key' or 'admin login' — required"),
+			"value":      str("the secret itself (key/token/password/etc.) — required"),
+			"username":   str("optional: the associated account/login, for a credential"),
+			"location":   str("optional: where it was found — URL, endpoint, or file path"),
+			"finding_id": map[string]any{"type": "integer", "description": "optional: the finding_id this loot came from (the id report_finding returned)"},
+			"note":       str("optional: extra context"),
+		}, "kind", "label", "value"),
+		func(_ context.Context, in json.RawMessage) (actool.Result, error) {
+			var a struct {
+				Kind      string `json:"kind"`
+				Label     string `json:"label"`
+				Value     string `json:"value"`
+				Username  string `json:"username"`
+				Location  string `json:"location"`
+				FindingID *int64 `json:"finding_id"`
+				Note      string `json:"note"`
+			}
+			if err := json.Unmarshal(in, &a); err != nil {
+				return actool.Errorf("invalid input: " + err.Error()), nil
+			}
+			if t.ts == nil {
+				return actool.Errorf("save_loot is not enabled: task store is not initialized"), nil
+			}
+			var taskID *int64
+			if id := t.taskID; id > 0 {
+				taskID = &id
+			} else if id, err := t.ts.TaskID(); err == nil && id > 0 {
+				t.taskID = id
+				taskID = &id
+			}
+			l, err := t.ts.InsertLoot(db.LootInput{
+				Kind: a.Kind, Label: a.Label, Username: a.Username, SecretValue: a.Value,
+				Location: a.Location, Source: "agent", Note: a.Note,
+				TaskID: taskID, FindingID: a.FindingID,
+			})
+			if err != nil {
+				return actool.Errorf("save_loot failed: " + err.Error()), nil
+			}
+			return jsonResult(map[string]any{"id": l.ID, "kind": l.Kind, "label": l.Label})
+		})
+}
+
 func (t *ToolSet) listTaskCredentials() actool.CoreTool {
 	return writeTool(
 		"list_task_credentials",
